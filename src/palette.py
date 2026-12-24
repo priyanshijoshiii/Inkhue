@@ -21,6 +21,13 @@ COLOURS = {
     "determination": "#A4161A", "excitement": "#FF6B35", "pride": "#6A4C93",
     "anticipation": "#F77F00", "resilience": "#2D6A4F",
     "neutral": "#B8B8B8",
+    
+    "amusement": "#FFE066", "annoyance": "#C97B63", "approval": "#9BC1A0",
+    "caring": "#F6BD9B", "confusion": "#9A8FB0", "curiosity": "#2EC4B6",
+    "desire": "#B03060", "disapproval": "#8D6A5A", "disgust": "#6B7F3A",
+    "embarrassment": "#E5989B", "nervousness": "#C9B458", "optimism": "#B7E4A0",
+    "realization": "#7BDFF2", "relief": "#BDE0D0", "remorse": "#5C4B51",
+    "surprise": "#FF9F1C",
 }
 
 def pick(mood):
