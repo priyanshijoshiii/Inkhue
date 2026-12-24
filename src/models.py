@@ -544,3 +544,19 @@ class KeywordModel:
             }
             results.append(scores)
         return results    
+
+class GoEmotionsModel:
+    def __init__(self):
+        from transformers import pipeline
+        self.classifier = pipeline(
+            "text-classification",
+            model="SamLowe/roberta-base-go_emotions",
+            top_k=None,
+            function_to_apply="sigmoid",
+        )
+
+    def predict(self, sentences):
+        if not sentences:
+            return []
+        outputs = self.classifier(sentences, truncation=True)
+        return [{d["label"]: d["score"] for d in one} for one in outputs]
