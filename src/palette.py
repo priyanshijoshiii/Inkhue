@@ -26,7 +26,3 @@ COLOURS = {
 def pick(mood):
     mood = mood.lower()
     return COLOURS.get(mood, COLOURS["neutral"])
-print(pick("Joy"))
-print(pick("confused"))
-
-print(COLOURS["confused"])
