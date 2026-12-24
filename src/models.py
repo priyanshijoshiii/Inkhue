@@ -543,4 +543,4 @@ class KeywordModel:
                 if word in KEYWORDS
             }
             results.append(scores)
-        return result    
+        return results    
