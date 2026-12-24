@@ -1,11 +1,13 @@
 from src.models import KeywordModel
 from src.pipeline import analyse
 from src.render import render
+from src.models import GoEmotionsModel
 
 
 def main():
-    text = input("Write a few sentences: ")
-    results = analyse(text, KeywordModel())
+    print("Write your text (Ctrl+Z, then Enter when finished):")
+    text = __import__("sys").stdin.read()
+    results = analyse(text, GoEmotionsModel())
 
     if not results:
         print("Nothing to paint.")
