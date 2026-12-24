@@ -1,113 +1,80 @@
 # Inkhue
 
-Turn a piece of writing into a painting: one colour stripe per sentence, chosen by the emotion a model detects.
+**Turn writing into a watercolour.**
 
-**Status:** planning. Nothing below is built or measured yet.
+Inkhue reads a piece of writing sentence by sentence, predicts the emotion in each one, and paints it as a soft patch of colour. The patches appear in reading order, so the picture follows how the writing changes.
 
-## 1. Goals
+**Status:** runs end to end with a ready-made emotion model. Fine-tuning my own model is the next goal.
 
-- Fine-tune a small text model and show whether it beats a simple baseline.
-- Produce an image from any short piece of writing.
-- Keep the user's writing on their own machine.
-
-**Out of scope:** diagnosing mood or mental health, user accounts, training on private writing.
-
-## 2. High-level design (HLD)
-
-HLD answers: what are the big parts, and how does data move between them?
+## How it works
 
 ```mermaid
 flowchart LR
-  subgraph Offline training
-    D[GoEmotions] --> P[Prepare labels] --> T[Train] --> E[Evaluate] --> M[(Saved model)]
-  end
-  subgraph Online app
-    U[Your text] --> S[Split sentences] --> I[Predict] --> C[Map colours] --> R[Render image]
-  end
-  M --> I
+  A[Your text] --> B[Split into sentences] --> C[Emotion model] --> D[Pick top emotion] --> E[Look up colour] --> F[Paint] --> G[painting.png]
 ```
 
-| Choice | Instead of | Why | What we give up |
-|---|---|---|---|
-| Separate training and app | One notebook | Each can change without breaking the other | More files |
-| One program | Microservices | One user, one small model | Parts cannot scale separately |
-| Local inference | A hosted API | Writing stays private | Your machine does the work |
-| No database | Storing entries | Nothing needs saving yet | No history |
+| File | What it does |
+|---|---|
+| `src/main.py` | Reads your text and chooses which model to use |
+| `src/split.py` | Splits text into sentences |
+| `src/models.py` | `GoEmotionsModel` and the earlier `KeywordModel` |
+| `src/pipeline.py` | Connects the steps and picks one mood per sentence |
+| `src/palette.py` | Maps each emotion to a colour |
+| `src/render.py` | Paints the watercolour with Pillow |
 
-## 3. Low-level design (LLD)
+## The model
 
-LLD answers: what are the modules, functions and data types inside those parts?
+Inkhue uses [`SamLowe/roberta-base-go_emotions`](https://huggingface.co/SamLowe/roberta-base-go_emotions), a RoBERTa model that someone else fine-tuned on the GoEmotions dataset of Reddit comments. It predicts 27 emotions plus neutral.
 
+- **Multi-label:** each emotion gets its own score from 0 to 1, because a sentence can carry more than one feeling.
+- **One colour per sentence:** the highest score wins. Below a threshold of 0.5, the sentence is treated as neutral.
+- **Batching:** all sentences are passed to the model together.
+
+## Design choices
+
+| Choice | Why | Trade-off |
+|---|---|---|
+| Small, separate modules | The model or renderer can change on its own | More files |
+| Same `predict` method on every model | Models can be swapped without changing the pipeline | Each model must return the same shape |
+| Ready-made model first | Proves the pipeline works and gives something to compare with | Not trained by me |
+| Keyword model kept | A simple point of comparison that shows why context matters | Misses negation and unlisted words |
+| Local app, no database | Your writing is processed on your computer and the text is not saved | No history |
+
+## Limitations
+
+- The model guesses the emotion expressed in words. It cannot tell how the writer actually feels.
+- It was trained on Reddit comments, so it may misread personal or poetic writing.
+- It can miss sarcasm and context from earlier sentences.
+- The painting shows only the top emotion, so mixed feelings are lost.
+
+## Roadmap
+
+- [x] Keyword-based first version
+- [x] Ready-made emotion model
+- [x] Watercolour renderer
+- [ ] Explore the GoEmotions data
+- [ ] TF-IDF and logistic regression baseline
+- [ ] Fine-tune DistilBERT
+- [ ] Compare models (macro-F1, per-emotion precision and recall)
+- [ ] FastAPI backend and website
+
+No accuracy results have been measured yet.
+
+## Setup
+
+You need Python (developed on 3.13), Git and an internet connection for the first run. These commands are for Windows PowerShell.
+
+```powershell
+git clone https://github.com/priyanshijoshiii/Inkhue.git
+cd Inkhue
+python -m venv .venv
+.venv\Scripts\activate
+python -m pip install -r requirements.txt
+python -m src.main
 ```
-src/
-  data.py       load and relabel the dataset
-  split.py      text -> sentences
-  models.py     keyword, baseline and DistilBERT models
-  palette.py    emotion -> colour
-  render.py     colours -> image
-  train.py      training loop
-  evaluate.py   metrics and error examples
-app.py          Gradio interface
-tests/
-```
 
-```python
-from typing import Protocol
+On macOS or Linux, activate with `source .venv/bin/activate`.
 
-Scores = dict[str, float]  # emotion -> probability, each from 0 to 1
+Type or paste your text. To finish on Windows, press **Enter**, **Ctrl+Z**, **Enter** (on macOS or Linux, **Enter**, then **Ctrl+D**). The painting is saved as `painting.png`.
 
-class EmotionModel(Protocol):
-    def predict(self, sentences: list[str]) -> list[Scores]: ...
-
-def split_sentences(text: str) -> list[str]: ...
-def pick_colour(scores: Scores, threshold: float) -> str: ...  # hex colour
-def render(colours: list[str], path: str) -> None: ...
-```
-
-Every model follows the same `EmotionModel` shape, so swapping one for another leaves the rest untouched.
-
-`pick_colour` takes the highest-scoring emotion. If no score reaches the threshold, it uses neutral.
-
-**Edge cases to test:** empty text, a very long sentence, emoji only, mixed languages.
-
-## 4. ML system design
-
-**Problem framing.** Multi-label classification: a sentence can carry several emotions. Each gets its own sigmoid score, trained with binary cross-entropy. Softmax would force the emotions to compete.
-
-**Data.** GoEmotions (Reddit comments), using its published train, validation and test splits. Its 27 emotions plus neutral are grouped into 7: anger, disgust, fear, joy, sadness, surprise, neutral.
-
-**Models, in order.**
-1. Keyword rules, to get the pipeline working.
-2. TF-IDF with logistic regression, as the baseline.
-3. Fine-tuned DistilBERT.
-
-**Metrics.** Macro-F1 and per-emotion precision and recall. Accuracy can look good while rare emotions fail.
-
-**Threshold.** Tune it on the validation set. Use the test set only for the final comparison.
-
-**Domain shift.** Reddit comments differ from personal writing. Hand-label about 50 non-private sentences in your own style and report results on them separately.
-
-**Serving.** Load the model once at start-up, then predict sentences in batches.
-
-**Monitoring.** For this size, keep a list of wrong predictions and review it. Log no user text.
-
-## 5. Milestones
-
-- [ ] Stripes from typed-in moods
-- [ ] Ready-made model in the pipeline
-- [ ] Data exploration
-- [ ] Baseline and its scores
-- [ ] Fine-tuned model
-- [ ] Comparison and error analysis
-- [ ] App and results in this README
-
-## 6. Results
-
-| Model | Macro-F1 (test) | Macro-F1 (own sentences) | Time per sentence |
-|---|---|---|---|
-| Baseline | to measure | to measure | to measure |
-| DistilBERT | to measure | to measure | to measure |
-
-## 7. Limitations
-
-The model guesses the emotion expressed in words. It can miss sarcasm and context, and it says nothing reliable about how the writer actually feels.
+The first run downloads the model (about 500 MB), so it takes a while.
