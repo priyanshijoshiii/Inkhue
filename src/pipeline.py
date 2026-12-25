@@ -1,11 +1,12 @@
 from src.palette import pick
 from src.split import split_sentences
 
-def top_mood(scores, threshold= 0.5):
-    if not scores:
+def top_mood(scores, threshold=0.3):
+    emotions = {name: s for name, s in scores.items() if name != "neutral"}
+    if not emotions:
         return "neutral"
-    mood = max(scores, key=scores.get)
-    return mood if scores[mood] >= threshold else "neutral"
+    mood = max(emotions, key=emotions.get)
+    return mood if emotions[mood] >= threshold else "neutral"
 
 def analyse(text, model):
     sentences = split_sentences(text)
