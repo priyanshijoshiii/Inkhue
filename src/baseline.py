@@ -32,3 +32,12 @@ from sklearn.metrics import classification_report
 predictions = model.predict(X_val)
 names = data["train"].features["labels"].feature.names
 print(classification_report(y_val, predictions, target_names=names, zero_division=0))
+
+weighted_model = OneVsRestClassifier(
+    LogisticRegression(max_iter=1000, class_weight="balanced")
+)
+weighted_model.fit(X_train, y_train)
+
+weighted_predictions = weighted_model.predict(X_val)
+print("WITH CLASS WEIGHTS")
+print(classification_report(y_val, weighted_predictions, target_names=names, zero_division=0))
