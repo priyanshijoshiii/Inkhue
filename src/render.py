@@ -1,42 +1,93 @@
-import math
-import random
 
-from PIL import Image, ImageColor, ImageDraw, ImageFilter
+import math
+
+from PIL import Image, ImageFilter
 
 WIDTH, HEIGHT = 1200, 800
-PAPER = (246, 241, 231, 255)
-NEUTRAL = "#B8B8B8"
+PAPER = (246, 241, 231)
 
 
-def blob(cx, cy, rx, ry, rng):
-    """Points of an uneven oval, so it looks hand painted."""
-    points = []
-    for i in range(24):
-        angle = 2 * math.pi * i / 24
-        wobble = rng.uniform(0.65, 1.3)
-        points.append((cx + math.cos(angle) * rx * wobble,
-                       cy + math.sin(angle) * ry * wobble))
-    return points
+def hex_to_rgb(colour):
+    colour = colour.lstrip("#")
+    return tuple(
+        int(colour[i:i + 2], 16)
+        for i in (0, 2, 4)
+    )
 
 
 def render(colours, path="painting.png"):
-    """One watercolour patch per sentence, read from left to right."""
-    rng = random.Random("".join(colours))  # same moods, same painting
-    img = Image.new("RGBA", (WIDTH, HEIGHT), PAPER)
-    step = WIDTH / max(len(colours), 1)
+    """
+    Create a continuous abstract painting using
+    overlapping, softly blended colour fields.
+    """
 
-    for i, colour in enumerate(colours):
-        # neutral sentences are faint, so feelings stand out
-        alpha = 30 if colour == NEUTRAL else 85
-        cx = (i + 0.5) * step
-        cy = HEIGHT / 2 + rng.uniform(-150, 150)
-        for _ in range(4):  # thin layers build up like paint
-            layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
-            shape = blob(cx + rng.uniform(-30, 30), cy + rng.uniform(-70, 70),
-                         max(step * 1.1, 80), rng.uniform(120, 260), rng)
-            ImageDraw.Draw(layer).polygon(
-                shape, fill=ImageColor.getrgb(colour) + (alpha,))
-            layer = layer.filter(ImageFilter.GaussianBlur(14))
-            img = Image.alpha_composite(img, layer)
+    if not colours:
+        raise ValueError("At least one colour is required.")
 
-    img.convert("RGB").save(path)
+    rgb_colours = [hex_to_rgb(c) for c in colours]
+    count = len(rgb_colours)
+
+    img = Image.new("RGB", (WIDTH, HEIGHT))
+    pixels = []
+
+    centres = [
+        (i + 0.5) * WIDTH / count
+        for i in range(count)
+    ]
+
+    spread = WIDTH / count * 0.85
+
+    for y in range(HEIGHT):
+        vertical = y / HEIGHT
+
+        for x in range(WIDTH):
+            weights = []
+
+            for i, centre in enumerate(centres):
+
+                # Gentle variation in the position of each colour
+                drift = (
+                    math.sin(vertical * math.pi * 2 + i * 1.3)
+                    * spread * 0.10
+                )
+
+                distance = x - centre - drift
+
+                # Broad overlapping Gaussian colour fields
+                weight = math.exp(
+                    -(distance ** 2) / (2 * spread ** 2)
+                )
+
+                weights.append(weight)
+
+            total = sum(weights)
+
+            # Blend all sentence colours together
+            colour = [
+                sum(
+                    rgb_colours[i][channel] * weights[i]
+                    for i in range(count)
+                ) / total
+                for channel in range(3)
+            ]
+
+            # Subtle paper influence
+            paper_mix = 0.12
+
+            colour = tuple(
+                int(
+                    colour[channel] * (1 - paper_mix)
+                    + PAPER[channel] * paper_mix
+                )
+                for channel in range(3)
+            )
+
+            pixels.append(colour)
+
+    img.putdata(pixels)
+
+    # Gentle finishing blur
+    img = img.filter(ImageFilter.GaussianBlur(18))
+
+    img.save(path)
+    print(f"Saved painting to {path}")
